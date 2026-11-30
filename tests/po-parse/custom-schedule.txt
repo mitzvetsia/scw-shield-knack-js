@@ -1,0 +1,49 @@
+                                    PURCHASE ORDER FROM RESELLER TO HAKIMO
+
+             PO #: SCW-2026-0200
+             Reseller: Security Camera Warehouse INC, 11 Richland St Asheville, NC 28806.
+             Date: November 24, 2026
+             Master Reseller Agreement: This Purchase Order is in accordance with the Reseller Agreement signed
+             between Security Camera Warehouse INC and Hakimo Inc. on November 24, 2026 and the provisions
+             therein.
+
+             Services To Be Purchased:
+               1.​ Remote Guarding, custom schedule (weeknights 7pm-7am plus 24-hour weekends), on 4
+                   Monitored Cameras ($13 per camera per month; custom quote under Exhibit A, Section 1.2, for a
+                   schedule not listed in the standard table)
+               2.​ Total recurring fees: $52 per month (4 x $13)
+
+             Annual Recurring Revenue: $624​
+             Onboarding Fee: $444​
+             One-time, one Site. Site-specific onboarding quote under Exhibit A, Section 3.2 (4 cameras, low traffic),
+             quoted by Reseller before the Agreement and approved by Hakimo on November 22, 2026.
+
+             Requested Delivery Schedule (If applicable):
+             Remote Guarding on all cameras to go live by December 18, 2026
+
+             End User Details:
+             End User’s Purchase Order Number (if applicable):
+             End User's Name: Harbor Point Center
+             End User's Site Address: 450 Example Road, Columbia, SC 29223 [SCW to confirm this is the End
+             User site and not only the equipment ship-to]
+             End User's Website: [SCW to provide]
+             End User's business purpose for using Hakimo: Theft/intrusion at a low-traffic site (closed on
+             weekends)
+             End User's contract with Reseller (to be attached)
+             End User’s contract start date: November 24, 2026
+             End User’s contract duration: 1 year
+
+             Monitoring Hours for Remote Guarding:
+             Weeknights 7pm-7am (12 hours); weekends 24 hours; Eastern Time.
+
+
+
+             Hakimo
+             By: ______________________
+             Full name: ________________
+             Date signed: _______________
+
+             Security Camera Warehouse INC
+             By: ______________________
+             Full name: ________________
+             Date signed: _______________

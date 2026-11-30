@@ -19,6 +19,8 @@ trap 'rm -f "$TMP_BUNDLE"' EXIT
 cat \
   src/config.js \
   src/util.js \
+  src/features/_pdf-text.js \
+  src/features/po-parse.js \
   src/features/esig-contracts.js \
   src/features/page-polish.js \
   > "$TMP_BUNDLE"

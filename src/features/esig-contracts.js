@@ -117,6 +117,7 @@
       createLabel: 'Send Covered Location Form',
       openLabel:   'Open form in eSignatures',
       fileLabel:   'Signed form (PDF)',
+      poImport:    true,          // the modal offers the Hakimo PO drop zone
       warnHead:    'NO COVERED LOCATION FORM.',
       warnBody:    'This site is not under contract until one is signed. ' +
                    'Every site needs its own, including sites for a client ' +
@@ -130,7 +131,7 @@
         { key: 'camera_count',              label: 'Monitored cameras',   from: null,                 required: true },
         // One field carrying the SKU as the Hakimo PO words it, free text
         // rather than a dropdown: the standard table has four rows, but a
-        // custom schedule is quoted off-table (PO SCW-2026-0004 is
+        // custom schedule is quoted off-table (seen on a real PO:
         // "custom schedule ... $55"), so the list cannot be closed.
         { key: 'service',                   label: 'Service',             from: null,                 required: true,
           hint: 'Copy from the Hakimo PO. Standard: Remote Guarding, exterior cameras, 12/7 or 24/7; ' +
@@ -321,6 +322,23 @@
       '.scw-esig-modal__sub { margin: 16px 0 8px; font-weight: 700; font-size: 12px;',
       '  text-transform: uppercase; letter-spacing: .4px; color: #475569;',
       '  border-top: 1px solid #e2e8f0; padding-top: 12px; }',
+      // PO drop zone
+      '.scw-esig-po { margin: 0 0 14px; }',
+      '.scw-esig-po__zone { display: flex; gap: 10px; align-items: center;',
+      '  padding: 12px 14px; border: 1.5px dashed #cbd5e1; border-radius: 7px;',
+      '  background: #f8fafc; color: #475569; font-size: 12.5px; cursor: pointer;',
+      '  transition: border-color .12s ease, background .12s ease; }',
+      '.scw-esig-po__zone:hover, .scw-esig-po__zone:focus-visible,',
+      '.scw-esig-po--over .scw-esig-po__zone { border-color: #0f4c75;',
+      '  background: #eff6ff; outline: none; }',
+      '.scw-esig-po__zone strong { color: #0f172a; }',
+      '.scw-esig-po__zone svg { flex: none; color: #64748b; }',
+      '.scw-esig-po__msg { margin-top: 8px; font-size: 12px; padding: 8px 10px;',
+      '  border-radius: 6px; }',
+      '.scw-esig-po__msg--ok { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }',
+      '.scw-esig-po__msg--warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }',
+      '.scw-esig-po__msg--err { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }',
+      '.scw-esig-po__msg ul { margin: 6px 0 0; padding-left: 18px; }',
       '.scw-esig-modal__err { color: #b91c1c; font-weight: 600; margin: 8px 0 0; }',
       '.scw-esig-modal__status { color: #0f4c75; font-weight: 600; margin: 8px 0 0; }',
       '.scw-esig-modal__foot { display: flex; justify-content: flex-end; gap: 8px;',
@@ -363,6 +381,18 @@
             'filled in. Check it, complete the rest, and it goes straight to ' +
             'the client for signature — SCW is countersigned automatically, ' +
             'so nothing waits on us. Check the details before you send.</p>' +
+          (level.poImport
+            ? '<div class="scw-esig-po" id="scw-esig-po">' +
+                '<input type="file" accept="application/pdf,.pdf" hidden ' +
+                  'id="scw-esig-po-file">' +
+                '<div class="scw-esig-po__zone" tabindex="0" role="button">' +
+                  ICON_DOC +
+                  '<span><strong>Drop the Hakimo PO here</strong> to fill in the ' +
+                  'site details below, and file it against this record.</span>' +
+                '</div>' +
+                '<div class="scw-esig-po__msg" hidden></div>' +
+              '</div>'
+            : '') +
           rows +
           '<div class="scw-esig-modal__sub">Client signer</div>' +
           '<div class="scw-esig-f' + (sig.name ? ' scw-esig-f--prefilled' : '') + '">' +
@@ -401,6 +431,97 @@
     backdrop.addEventListener('mousedown', function (e) {
       if (e.target === backdrop) close();
     });
+
+    // ── Hakimo PO import ──────────────────────────────────────────
+    // Fills the site facts and holds the file so the SAME submit that
+    // sends the contract also files the PO against the Knack record.
+    // It never reads our cost — see po-parse.js.
+    var poUpload = null;
+
+    (function wirePoImport() {
+      var box = backdrop.querySelector('#scw-esig-po');
+      if (!box) return;
+      var input = box.querySelector('#scw-esig-po-file');
+      var zone  = box.querySelector('.scw-esig-po__zone');
+      var msg   = box.querySelector('.scw-esig-po__msg');
+
+      function say(kind, head, items) {
+        msg.className = 'scw-esig-po__msg scw-esig-po__msg--' + kind;
+        msg.innerHTML = esc(head) +
+          (items && items.length
+            ? '<ul>' + items.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>'
+            : '');
+        msg.hidden = false;
+      }
+
+      function take(file) {
+        if (!file) return;
+        if (!/pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+          say('err', 'That is not a PDF.');
+          return;
+        }
+        say('warn', 'Reading ' + file.name + '…');
+
+        SCW.pdfText(file).then(function (text) {
+          var res = SCW.parseHakimoPO(text);
+          if (!res.ok) {
+            say('err', res.notes[0] || 'Could not read that as a Hakimo PO.');
+            return;
+          }
+
+          var filled = [];
+          Object.keys(res.fields).forEach(function (k) {
+            var el = backdrop.querySelector('[data-k="' + k + '"]');
+            if (!el) return;
+            el.value = res.fields[k];
+            el.parentNode.classList.add('scw-esig-f--prefilled');
+            filled.push(k);
+          });
+
+          // Held for submit, not uploaded yet — if the send fails there is
+          // no orphan PDF on the record.
+          SCW.fileBase64(file).then(function (b64) {
+            poUpload = {
+              filename: file.name,
+              mimeType: file.type || 'application/pdf',
+              sizeBytes: file.size,
+              dataBase64: b64,
+              poNumber: res.poNumber
+            };
+          }).catch(function () { poUpload = null; });
+
+          var head = (res.poNumber ? res.poNumber + ': ' : '') +
+                     'filled in ' + filled.length + ' field' + (filled.length === 1 ? '' : 's') +
+                     '. Fees are not read from the PO — enter what the client pays.';
+          say(res.notes.length ? 'warn' : 'ok', head, res.notes);
+        }).catch(function (e) {
+          console.warn(TAG, 'PO read failed', e);
+          say('err', (e && e.message) || 'Could not read that PDF.');
+        });
+      }
+
+      zone.addEventListener('click', function () { input.click(); });
+      zone.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+      });
+      input.addEventListener('change', function () { take(input.files && input.files[0]); });
+
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        box.addEventListener(ev, function (e) {
+          e.preventDefault(); e.stopPropagation();
+          box.classList.add('scw-esig-po--over');
+        });
+      });
+      ['dragleave', 'drop'].forEach(function (ev) {
+        box.addEventListener(ev, function (e) {
+          e.preventDefault(); e.stopPropagation();
+          box.classList.remove('scw-esig-po--over');
+        });
+      });
+      box.addEventListener('drop', function (e) {
+        take(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+      });
+    })();
 
     // "Notice address" mirrors the client address until it is edited.
     var mirrorDirty = false;
@@ -462,7 +583,11 @@
         viewId:        level.viewId,
         placeholders:  placeholders,
         signer:        signer,
-        triggeredBy:   SCW.currentUser()
+        triggeredBy:   SCW.currentUser(),
+        // Present only when a PO was dropped on this modal. Make files it
+        // against the Knack record AFTER the contract is created, so a
+        // failed send never leaves an orphan PDF on the site.
+        po:            poUpload || null
       };
 
       $ok.disabled = true;
