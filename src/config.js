@@ -142,7 +142,7 @@ window.SCW.CONFIG = window.SCW.CONFIG || {
 // of fingerprinting the DOM.
 (function () {
   'use strict';
-  window.SCW.BUILD = '2026-11-24 MSA + Covered Location Form, both wired (test mode)';
+  window.SCW.BUILD = '2026-11-30 CLF revised against real Hakimo POs (test mode)';
   try {
     var src = (document.currentScript && document.currentScript.src) || '';
     if (!src) {

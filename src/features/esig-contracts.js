@@ -125,13 +125,21 @@
       signerFrom: { name: 'view_592:field_238', email: 'view_592:field_241' },
       modal: [
         { key: 'client_name',               label: 'Client legal name',   from: 'view_575:field_208', required: true },
-        { key: 'site_address',              label: 'Site address',        from: 'field_210',          required: true },
+        { key: 'site_address',              label: 'Covered Location',    from: 'field_210',          required: true,
+          hint: 'The address being monitored, not an equipment ship-to.' },
         { key: 'camera_count',              label: 'Monitored cameras',   from: null,                 required: true },
-        { key: 'coverage_window',           label: 'Coverage window',     from: null,                 required: true,
-          hint: 'e.g. 12/7 exterior, or 24/7.' },
-        { key: 'site_profile',              label: 'Site profile',        from: null,                 required: true,
-          hint: 'Low traffic or High traffic.' },
-        { key: 'onboarding_fee',            label: 'Onboarding fee',      from: null,                 required: true },
+        // One field carrying the SKU as the Hakimo PO words it, free text
+        // rather than a dropdown: the standard table has four rows, but a
+        // custom schedule is quoted off-table (PO SCW-2026-0004 is
+        // "custom schedule ... $55"), so the list cannot be closed.
+        { key: 'service',                   label: 'Service',             from: null,                 required: true,
+          hint: 'Copy from the Hakimo PO. Standard: Remote Guarding, exterior cameras, 12/7 or 24/7; ' +
+                'High Traffic / Multifamily (SCAN), 12/7 or 24/7. A custom schedule is quoted off-table.' },
+        { key: 'monitoring_hours',          label: 'Monitoring hours',    from: null,                 required: true,
+          hint: 'Clock hours and time zone, e.g. 7am-7pm daily, Eastern.' },
+        { key: 'target_go_live',            label: 'Target Go-Live Date', from: null,                 required: true },
+        { key: 'onboarding_fee',            label: 'Onboarding fee',      from: null,                 required: true,
+          hint: '$1,400 for a standard site; a site-specific quote may differ.' },
         { key: 'monitoring_fee_per_camera', label: 'Fee per camera / mo', from: null,                 required: true },
         { key: 'monthly_total',             label: 'Monthly total',       from: 'field_203',          required: true },
         { key: 'initial_term',              label: 'Initial term',        from: null,                 required: true,
