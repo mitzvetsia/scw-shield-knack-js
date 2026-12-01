@@ -98,6 +98,37 @@
       ]
     },
 
+    // The same master agreement, shown on the SITE page. view_575 renders
+    // the company block there, raw: a bare contract GUID and a 130-character
+    // signed-PDF filename, neither of which means anything to read.
+    //
+    // Read-only on purpose. Knack's model id for this view is the connected
+    // company record, but this bundle cannot prove that from the page, and
+    // a Create button that wrote field_600 onto the SITE record would put
+    // the master agreement's id on the wrong object. Sending stays on the
+    // company page, where the client address fields are also available.
+    msaOnSite: {
+      enabled:   true,
+      kind:      'msa-ref',
+      label:     'Master Agreement',
+      viewId:    'view_575',          // scene_189 · company block on a site
+      F_ID:      'field_600',
+      F_FILE:    'field_601',
+      F_TYPE:    '',                  // Monitoring Type is not on this scene
+      F_NAME:    'field_208',
+      readOnly:  true,
+      openLabel: 'Open MSA in eSignatures',
+      fileLabel: 'Signed MSA (PDF)',
+      // No banner here, deliberately. The company page warns about a
+      // missing master only for Hakimo accounts, and Monitoring Type is not
+      // on this scene, so this view cannot apply that rule — warning on
+      // every record instead would shout on every Global Guardian site and
+      // teach people to scroll past the warning that does matter. The red
+      // "Not signed" pill and the note below carry it without a banner.
+      missingNote: 'Not signed — send it from the company page.',
+      modal: []
+    },
+
     clf: {
       enabled:   true,
       kind:      'clf',
@@ -963,9 +994,14 @@
       btns.push('<a class="scw-esig__btn scw-esig__btn--ghost" target="_blank" rel="noopener" href="' +
                 esc(fileHref) + '">' + ICON_DOC + esc(level.fileLabel) + '</a>');
     }
-    if (!hasAny) {
+    if (!hasAny && !level.readOnly) {
       btns.push('<button type="button" class="scw-esig__btn scw-esig-create">' +
                 ICON_PLUS + esc(level.createLabel) + '</button>');
+    }
+    if (!hasAny && level.readOnly) {
+      btns.push('<span class="scw-esig__note">' +
+                esc(level.missingNote || 'Sent from the company page.') +
+                '</span>');
     }
     if (contractId && !fileHref) {
       btns.push('<span class="scw-esig__note">Waiting on signatures — no signed PDF on record yet.</span>');
