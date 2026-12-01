@@ -155,7 +155,14 @@
         { key: 'onboarding_fee',            label: 'Onboarding fee',      from: null,                 required: true,
           hint: '$1,400 for a standard site; a site-specific quote may differ.' },
         { key: 'monitoring_fee_per_camera', label: 'Fee per camera / mo', from: null,                 required: true },
-        { key: 'monthly_total',             label: 'Monthly total',       from: 'field_203',          required: true },
+        // Not typed and not taken from the page: the Covered Location Form
+        // prints the camera count, the per-camera fee and the monthly total
+        // in the same table, so a total that does not multiply out is an
+        // inconsistency the client reads before we do.
+        { key: 'monthly_total',             label: 'Monthly total',       from: null,                 required: true,
+          computeFrom: ['camera_count', 'monitoring_fee_per_camera'],
+          pageFrom: 'field_203', panel: 'total', readOnly: true,
+          hint: 'Calculated from the monitored cameras and the fee per camera.' },
         { key: 'initial_term',              label: 'Initial term',        from: null,                 required: true,
           def: '12 months' },
         { key: 'billing_interval',          label: 'Billing interval',    from: null,                 required: true,
@@ -398,7 +405,16 @@
       '.scw-esig-cam--bad .scw-esig-cam__mark { background: #dc2626; }',
       '.scw-esig-cam--bad .scw-esig-cam__msg { color: #991b1b; font-weight: 600; }',
       '.scw-esig-cam--bad .scw-esig-cam__nums { border-top-color: #fcd9d9; }',
-      '.scw-esig-cam--bad .scw-esig-cam__nums b { color: #991b1b; }'
+      '.scw-esig-cam--bad .scw-esig-cam__nums b { color: #991b1b; }',
+
+      /* calculated monthly total */
+      '.scw-esig-f input[readonly] { background: #f1f5f9; color: #0f172a;',
+      '  font-weight: 600; cursor: default; }',
+      '.scw-esig-sum { margin-top: 5px; font-size: 11.5px; color: #475569; }',
+      '.scw-esig-sum__calc { font-variant-numeric: tabular-nums; }',
+      '.scw-esig-sum__note:not(:empty) { display: block; margin-top: 5px;',
+      '  padding: 6px 8px; border-radius: 4px; background: #fef3c7;',
+      '  color: #92400e; font-weight: 500; }'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -424,6 +440,77 @@
       ev.initEvent('input', true, false);
       el.dispatchEvent(ev);
     }
+  }
+
+  // "$1,320.00" / "1320" / "$135.50" → a number. Null when there is no
+  // number in there at all, so a blank field is not read as zero.
+  function money(s) {
+    var t = String(s == null ? '' : s).replace(/[^0-9.]/g, '');
+    if (!t) return null;
+    var n = parseFloat(t);
+    return isNaN(n) ? null : n;
+  }
+
+  function fmtMoney(n) {
+    var parts = n.toFixed(2).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return '$' + parts.join('.');
+  }
+
+  // Monthly total = monitored cameras × fee per camera. Recomputed whenever
+  // either input changes, including when the PO import writes them.
+  //
+  // The page's own monthly subscription figure is NOT used as the value. It
+  // can include anything else the site is billed for, so it is shown as a
+  // cross-check when it differs rather than quietly becoming the contract's
+  // monthly total.
+  function wireMonthlyTotal(backdrop, level, state) {
+    var field = null;
+    level.modal.forEach(function (f) { if (f.panel === 'total') field = f; });
+    if (!field || !field.computeFrom) return;
+
+    var out = backdrop.querySelector('[data-k="' + field.key + '"]');
+    var box = backdrop.querySelector('.scw-esig-sum');
+    if (!out || !box) return;
+
+    var calc = box.querySelector('.scw-esig-sum__calc');
+    var note = box.querySelector('.scw-esig-sum__note');
+    var srcs = field.computeFrom.map(function (k) {
+      return backdrop.querySelector('[data-k="' + k + '"]');
+    });
+    if (srcs.some(function (el) { return !el; })) return;
+
+    var onPage = money((state.pageValues || {})[field.key]);
+
+    function recompute() {
+      var count = parseInt(String(srcs[0].value).replace(/[^\d]/g, ''), 10);
+      var rate  = money(srcs[1].value);
+      box.classList.remove('scw-esig-sum--diff');
+      note.textContent = '';
+
+      if (isNaN(count) || count <= 0 || rate === null) {
+        out.value = '';
+        calc.textContent = 'Enter the monitored cameras and the fee per ' +
+                           'camera and this fills in.';
+        return;
+      }
+
+      var total = count * rate;
+      out.value = fmtMoney(total);
+      calc.textContent = count + ' × ' + fmtMoney(rate) + ' = ' +
+                         fmtMoney(total) + ' per month';
+
+      // Only worth raising when the page has a figure and it differs.
+      if (onPage !== null && Math.abs(onPage - total) >= 0.005) {
+        box.classList.add('scw-esig-sum--diff');
+        note.textContent = 'The subscription on this page is ' +
+          fmtMoney(onPage) + '. If that is what this site should be billed, ' +
+          'the camera count or the per-camera fee is wrong.';
+      }
+    }
+
+    srcs.forEach(function (el) { el.addEventListener('input', recompute); });
+    recompute();
   }
 
   // The camera-record count on this page, and whether what is typed agrees
@@ -521,12 +608,17 @@
                  esc(f.label) + (f.required ? '' : ' <span>(optional)</span>') +
                '</label>' +
                '<input id="scw-esig-' + esc(f.key) + '" data-k="' + esc(f.key) + '" ' +
-                 'type="text" value="' + esc(pre) + '">' +
+                 'type="text" value="' + esc(pre) + '"' +
+                 (f.readOnly ? ' readonly tabindex="-1"' : '') + '>' +
                (f.hint ? '<div class="scw-esig-f__hint">' + esc(f.hint) + '</div>' : '') +
                (f.panel === 'arming' && typeof SCW.armingScheduleHtml === 'function'
                  ? SCW.armingScheduleHtml({ viewId: level.armingView })
                  : '') +
                (f.panel === 'cameras' ? cameraPanelHtml(f) : '') +
+               (f.panel === 'total'
+                 ? '<div class="scw-esig-sum"><span class="scw-esig-sum__calc"></span>' +
+                   '<span class="scw-esig-sum__note"></span></div>'
+                 : '') +
              '</div>';
     }).join('');
 
@@ -683,6 +775,7 @@
     })();
 
     wireCameraCheck(backdrop, level);
+    wireMonthlyTotal(backdrop, level, state);
 
     // "Notice address" mirrors the client address until it is edited.
     var mirrorDirty = false;
@@ -930,6 +1023,12 @@
         // company name lives on a different view of the same scene.
         if (!prefill.client_name && name) prefill.client_name = name;
 
+        // Page figures kept for cross-checking, not as field values.
+        var pageValues = {};
+        level.modal.forEach(function (f) {
+          if (f.pageFrom) pageValues[f.key] = readSpec(view, f.pageFrom);
+        });
+
         var signer = { name: '', email: '' };
         if (level.signerFrom) {
           signer.name  = readSpec(view, level.signerFrom.name);
@@ -937,9 +1036,10 @@
         }
 
         openModal(level, {
-          prefill:  prefill,
-          signer:   signer,
-          recordId: recordId(level.viewId)
+          prefill:    prefill,
+          signer:     signer,
+          pageValues: pageValues,
+          recordId:   recordId(level.viewId)
         });
       });
     }

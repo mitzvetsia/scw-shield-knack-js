@@ -297,6 +297,88 @@ check('a count the page cannot confirm is not given a verdict', () => {
     'and nothing is prefilled from a count that is only a floor');
 });
 
+// ── monthly total, calculated ────────────────────────────────────────
+
+function setField(doc, key, v) {
+  const el = doc.querySelector('[data-k="' + key + '"]');
+  el.value = v;
+  el.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
+}
+const totalOf = (doc) => doc.querySelector('[data-k="monthly_total"]').value;
+const calcOf  = (doc) => doc.querySelector('.scw-esig-sum__calc').textContent.trim();
+const noteOf  = (doc) => doc.querySelector('.scw-esig-sum__note').textContent.trim();
+
+check('the monthly total is the camera count times the per-camera fee', () => {
+  const doc = openWith({ cameras: 16 });
+  setField(doc, 'monitoring_fee_per_camera', '135');
+  assert.strictEqual(totalOf(doc), '$2,160.00');
+  assert.strictEqual(calcOf(doc), '16 × $135.00 = $2,160.00 per month');
+});
+
+check('the total is not typed into', () => {
+  const doc = openWith({ cameras: 16 });
+  assert.ok(doc.querySelector('[data-k="monthly_total"]').hasAttribute('readonly'),
+    'a total that does not multiply out is an inconsistency the client sees');
+});
+
+check('it follows a change to either input', () => {
+  const doc = openWith({ cameras: 16 });
+  setField(doc, 'monitoring_fee_per_camera', '135');
+  setField(doc, 'camera_count', '20');
+  assert.strictEqual(totalOf(doc), '$2,700.00');
+  setField(doc, 'monitoring_fee_per_camera', '50');
+  assert.strictEqual(totalOf(doc), '$1,000.00');
+});
+
+check('a $ sign or commas in the fee are accepted', () => {
+  const doc = openWith({ cameras: 4 });
+  setField(doc, 'monitoring_fee_per_camera', '$55');
+  assert.strictEqual(totalOf(doc), '$220.00');
+  setField(doc, 'monitoring_fee_per_camera', '$1,200.50');
+  assert.strictEqual(totalOf(doc), '$4,802.00');
+});
+
+check('cents survive the multiplication', () => {
+  const doc = openWith({ cameras: 3 });
+  setField(doc, 'monitoring_fee_per_camera', '137.50');
+  assert.strictEqual(totalOf(doc), '$412.50');
+});
+
+check('a missing input leaves the total blank, not zero', () => {
+  const doc = openWith({ cameras: 16 });
+  assert.strictEqual(totalOf(doc), '', 'no fee yet');
+  assert.ok(/Enter the monitored cameras and the fee/.test(calcOf(doc)));
+  setField(doc, 'monitoring_fee_per_camera', '135');
+  setField(doc, 'camera_count', '');
+  assert.strictEqual(totalOf(doc), '',
+    'a blank count must not compute $0.00 into a contract');
+});
+
+check("the page's own monthly figure is flagged when it differs", () => {
+  // Leedo: the subscription on the page says $1320.00, but one camera at
+  // $135 is $135. One of the two is wrong and someone has to look.
+  const doc = openWith({ cameras: 1, monthly: '$1320.00' });
+  setField(doc, 'monitoring_fee_per_camera', '135');
+  assert.strictEqual(totalOf(doc), '$135.00');
+  const note = noteOf(doc);
+  assert.ok(/subscription on this page is \$1,320\.00/.test(note), note);
+  assert.ok(/camera count or the per-camera fee is wrong/.test(note));
+  assert.ok(/scw-esig-sum--diff/.test(doc.querySelector('.scw-esig-sum').className));
+});
+
+check("and is silent when it agrees", () => {
+  const doc = openWith({ cameras: 16, monthly: '$2160.00' });
+  setField(doc, 'monitoring_fee_per_camera', '135');
+  assert.strictEqual(noteOf(doc), '', '16 x $135 is exactly $2,160');
+  assert.ok(!/--diff/.test(doc.querySelector('.scw-esig-sum').className));
+});
+
+check('the page figure never becomes the total itself', () => {
+  const doc = openWith({ cameras: 1, monthly: '$1320.00' });
+  assert.strictEqual(totalOf(doc), '',
+    'with no fee entered the total stays blank rather than taking $1320');
+});
+
 // ── the PO import must re-run the checks it invalidates ──────────────
 
 // Drops a PDF on the zone with the parser stubbed, so this exercises the
@@ -345,6 +427,16 @@ const camChecks = (async () => {
     assert.ok(/--ok/.test(camClass(doc)));
     assert.ok(/Matches the camera records/.test(
       doc.querySelector('.scw-esig-cam').textContent));
+  });
+
+  await checkAsync('a PO that changes the camera count recomputes the total', async () => {
+    const doc = openWith({ cameras: 1 });
+    setField(doc, 'monitoring_fee_per_camera', '135');
+    assert.strictEqual(totalOf(doc), '$135.00');
+    await dropPO(doc, { camera_count: '16' });
+    assert.strictEqual(totalOf(doc), '$2,160.00',
+      'the total must follow a count the PO wrote, not only one typed');
+    assert.strictEqual(calcOf(doc), '16 × $135.00 = $2,160.00 per month');
   });
 
   await checkAsync('a PO with no camera count leaves the page value alone', async () => {
