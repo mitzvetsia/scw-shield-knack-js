@@ -60,23 +60,24 @@ function fixture(opts) {
       ${lt('field_241', 'PoC Email', '<a href="mailto:alex.example@northgate.example.com">alex.example@northgate.example.com</a>')}
     </div>
   </div>
-  ${opts.cameras === undefined ? '' : cameraTable(opts.cameras)}
+  ${opts.cameras === undefined ? '' : cameraTable(opts.cameras, opts.noSummary)}
 </div>`;
 }
 
 // view_536, "Camera Monitoring Information". Only the entries summary and
 // the record rows matter to the feature.
-function cameraTable(total) {
+function cameraTable(total, noSummary) {
   const shown = Math.min(total, 25);
   const rows = Array.from({ length: shown }, (_, i) =>
     `<tr id="cam${i}aaaaaaaaaaaaaaaaaaaa"><td class="field_249" data-field-key="field_249"><span>D${i}</span></td></tr>`
   ).join('');
-  return `
-  <div class="kn-table kn-view view_536" id="view_536">
-    <div class="kn-records-nav"><div class="kn-entries-summary">
+  const summary = noSummary ? '' : `<div class="kn-entries-summary">
       <span class="light">Showing</span> 1-${shown}
       <span class="light">of</span> ${total}
-    </div></div>
+    </div>`;
+  return `
+  <div class="kn-table kn-view view_536" id="view_536">
+    <div class="kn-records-nav">${summary}</div>
     <table class="kn-table kn-table-table"><tbody>${rows}</tbody></table>
   </div>`;
 }
@@ -211,14 +212,27 @@ function setCount(doc, v) {
   const el = doc.querySelector('[data-k="camera_count"]');
   el.value = v;
   el.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
-  return doc.querySelector('.scw-esig-cam__flag').textContent.trim();
+  return doc.querySelector('.scw-esig-cam__msg').textContent.trim();
 }
+
+const camClass = (doc) => doc.querySelector('.scw-esig-cam').className;
 
 check('camera count prefills from the records on the page', () => {
   const doc = openWith({ cameras: 11 });
   assert.strictEqual(doc.querySelector('[data-k="camera_count"]').value, '11');
   assert.ok(/11 camera records on this page/.test(
     doc.querySelector('.scw-esig-cam').textContent));
+});
+
+check('a prefilled count shows as agreeing, with both numbers', () => {
+  const doc = openWith({ cameras: 11 });
+  assert.ok(/scw-esig-cam--ok/.test(camClass(doc)),
+    'the panel should open in the agreeing state, not neutral');
+  assert.strictEqual(doc.querySelector('.scw-esig-cam__mark').textContent, '✓');
+  assert.strictEqual(doc.querySelector('.scw-esig-cam__form').textContent, '11',
+    'the form side of the comparison shows what is typed');
+  const nums = doc.querySelector('.scw-esig-cam__nums').textContent;
+  assert.ok(/on the form/.test(nums) && /on this page/.test(nums));
 });
 
 check('prefill uses the TOTAL, not the rows rendered', () => {
@@ -228,26 +242,59 @@ check('prefill uses the TOTAL, not the rows rendered', () => {
   assert.strictEqual(doc.querySelector('[data-k="camera_count"]').value, '40');
 });
 
-check('a count that disagrees with the page is flagged', () => {
+check('a count that disagrees says so, and by how much', () => {
   const doc = openWith({ cameras: 11 });
   const msg = setCount(doc, '16');
-  assert.ok(/The form says 16/.test(msg), 'got: ' + JSON.stringify(msg));
+  assert.ok(/Does not match the page/.test(msg), 'got: ' + JSON.stringify(msg));
+  assert.ok(/5 cameras over/.test(msg), 'it should say the size of the gap: ' + msg);
   assert.ok(/bills per camera/.test(msg));
-  assert.ok(doc.querySelector('.scw-esig-cam').classList.contains('scw-esig-cam--bad'));
+  assert.ok(/scw-esig-cam--bad/.test(camClass(doc)));
+  assert.strictEqual(doc.querySelector('.scw-esig-cam__mark').textContent, '!');
+  assert.strictEqual(doc.querySelector('.scw-esig-cam__form').textContent, '16');
 });
 
-check('agreeing, or empty, says nothing', () => {
+check('under-counting reads as under, and one camera is singular', () => {
   const doc = openWith({ cameras: 11 });
-  assert.strictEqual(setCount(doc, '16') === '', false);
-  assert.strictEqual(setCount(doc, '11'), '', 'back in agreement clears the flag');
-  assert.strictEqual(setCount(doc, ''), '', 'an empty field is not a mismatch');
-  assert.ok(!doc.querySelector('.scw-esig-cam').classList.contains('scw-esig-cam--bad'));
+  assert.ok(/6 cameras under/.test(setCount(doc, '5')));
+  assert.ok(/1 camera under/.test(setCount(doc, '10')));
+  assert.ok(/1 camera over/.test(setCount(doc, '12')));
+});
+
+check('going back into agreement flips the verdict', () => {
+  const doc = openWith({ cameras: 11 });
+  setCount(doc, '16');
+  assert.ok(/scw-esig-cam--bad/.test(camClass(doc)));
+  const msg = setCount(doc, '11');
+  assert.ok(/Matches the camera records/.test(msg));
+  assert.ok(/scw-esig-cam--ok/.test(camClass(doc)));
+  assert.ok(!/--bad/.test(camClass(doc)));
+});
+
+check('an empty field is neither verdict', () => {
+  const doc = openWith({ cameras: 11 });
+  const msg = setCount(doc, '');
+  assert.ok(/Enter the number of cameras/.test(msg));
+  assert.ok(!/--ok|--bad/.test(camClass(doc)),
+    'blank is not a match and not a mismatch');
+  assert.strictEqual(doc.querySelector('.scw-esig-cam__form').textContent, '—');
 });
 
 check('a one-camera site reads as singular', () => {
   const doc = openWith({ cameras: 1 });
   assert.ok(/1 camera record on this page/.test(
     doc.querySelector('.scw-esig-cam').textContent));
+});
+
+check('a count the page cannot confirm is not given a verdict', () => {
+  // No entries summary: the row count is a floor, so the panel must say
+  // it did not check rather than show a tick or a cross.
+  const doc = openWith({ cameras: 11, noSummary: true });
+  const panel = doc.querySelector('.scw-esig-cam');
+  assert.ok(panel, 'the panel still appears');
+  assert.ok(/was not checked/.test(panel.textContent), panel.textContent);
+  assert.ok(!/--ok|--bad/.test(panel.className));
+  assert.strictEqual(doc.querySelector('[data-k="camera_count"]').value, '',
+    'and nothing is prefilled from a count that is only a floor');
 });
 
 check('no camera table on the page renders no panel at all', () => {

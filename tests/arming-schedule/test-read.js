@@ -78,7 +78,84 @@ function load(html) {
   return dom.window.SCW;
 }
 
-console.log('arming-schedule — view_555 on a live site');
+console.log('arming-schedule — day labels');
+
+// Substring matching got this wrong: "Monday-Friday" contains the words
+// "Monday" and "Friday" and nothing else, so it read as two days and the
+// panel claimed Tuesday, Wednesday and Thursday were uncovered.
+check('a day RANGE covers every day in it', () => {
+  const SCW = load(page([], 0, 0));
+  const d = (s) => SCW.daysCovered(s).join(',');
+  assert.strictEqual(d('Monday-Friday'), '0,1,2,3,4', 'the bug from the screenshot');
+  assert.strictEqual(d('Monday - Friday'), '0,1,2,3,4');
+  assert.strictEqual(d('Mon-Fri'), '0,1,2,3,4');
+  assert.strictEqual(d('Monday through Friday'), '0,1,2,3,4');
+  assert.strictEqual(d('Monday to Friday'), '0,1,2,3,4');
+  assert.strictEqual(d('Mon – Fri'), '0,1,2,3,4', 'en dash');
+  assert.strictEqual(d('Tuesday-Thursday'), '1,2,3');
+});
+
+check('a range that wraps past Sunday still expands', () => {
+  const SCW = load(page([], 0, 0));
+  assert.strictEqual(SCW.daysCovered('Friday-Monday').join(','), '0,4,5,6',
+    'Fri, Sat, Sun, Mon');
+});
+
+check('a LIST is not a range', () => {
+  const SCW = load(page([], 0, 0));
+  assert.strictEqual(SCW.daysCovered('Saturday and Sunday').join(','), '5,6');
+  assert.strictEqual(SCW.daysCovered('Monday, Wednesday, Friday').join(','), '0,2,4');
+  assert.strictEqual(SCW.daysCovered('Sat & Sun').join(','), '5,6');
+});
+
+check('collective words expand', () => {
+  const SCW = load(page([], 0, 0));
+  const d = (s) => SCW.daysCovered(s).join(',');
+  assert.strictEqual(d('Daily'), '0,1,2,3,4,5,6');
+  assert.strictEqual(d('Every day'), '0,1,2,3,4,5,6');
+  assert.strictEqual(d('7 days'), '0,1,2,3,4,5,6');
+  assert.strictEqual(d('Weekdays'), '0,1,2,3,4');
+  assert.strictEqual(d('Weekends'), '5,6');
+  assert.strictEqual(d('Weekday'), '0,1,2,3,4');
+});
+
+check('a label with no day in it covers nothing', () => {
+  const SCW = load(page([], 0, 0));
+  assert.strictEqual(SCW.daysCovered('Holiday').join(','), '');
+  assert.strictEqual(SCW.daysCovered('').join(','), '');
+  assert.strictEqual(SCW.daysCovered(null).join(','), '');
+  assert.strictEqual(SCW.daysCovered('Christmas Eve').join(','), '');
+});
+
+check('a short name does not match inside a long one', () => {
+  const SCW = load(page([], 0, 0));
+  // "mon" inside "monday" must not add a second, bogus hit.
+  assert.strictEqual(SCW.daysCovered('Monday').join(','), '0');
+  assert.strictEqual(SCW.daysCovered('Sunday').join(','), '6');
+  assert.strictEqual(SCW.daysCovered('Saturday').join(','), '5');
+});
+
+check('Monday-Friday plus the weekend leaves nothing uncovered', () => {
+  const r = load(page([
+    row('Monday-Friday', '9:00am', '5:00pm', ''),
+    row('Saturday and Sunday', '12:00am', '12:00am', '')
+  ], 2, 2)).readArmingSchedule();
+  assert.strictEqual(r.missingDays.join(','), '',
+    'a full week must raise no warning');
+  const html = load(page([
+    row('Monday-Friday', '9:00am', '5:00pm', ''),
+    row('Saturday and Sunday', '12:00am', '12:00am', '')
+  ], 2, 2)).armingScheduleHtml();
+  assert.ok(!/No row for/.test(html), 'and must not print the warning at all');
+});
+
+check('Monday-Friday alone leaves only the weekend uncovered', () => {
+  const r = load(page([row('Monday-Friday', '9:00am', '5:00pm', '')], 1, 1))
+    .readArmingSchedule();
+  assert.strictEqual(r.missingDays.join(','), 'Saturday,Sunday');
+});
+
+console.log('\narming-schedule — view_555 on a live site');
 
 check('reads every row off the real markup', () => {
   const r = load(page(LIVE, 11, 11)).readArmingSchedule();

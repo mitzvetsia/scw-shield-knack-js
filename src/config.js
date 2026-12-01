@@ -142,7 +142,7 @@ window.SCW.CONFIG = window.SCW.CONFIG || {
 // of fingerprinting the DOM.
 (function () {
   'use strict';
-  window.SCW.BUILD = '2026-12-01 camera count + arming schedule checks (test mode)';
+  window.SCW.BUILD = '2026-12-01 camera verdict + day-range parsing (test mode)';
   try {
     var src = (document.currentScript && document.currentScript.src) || '';
     if (!src) {

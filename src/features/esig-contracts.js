@@ -377,14 +377,28 @@
       '  background: #fef3c7; color: #92400e; font-weight: 500; }',
       '.scw-esig-arm__foot { margin-top: 6px; color: #64748b; }',
 
-      /* camera record count */
-      '.scw-esig-cam { margin-top: 6px; font-size: 11.5px; color: #475569; }',
-      '.scw-esig-cam__n { display: inline-block; padding: 2px 7px; border-radius: 4px;',
-      '  background: #f1f5f9; }',
-      '.scw-esig-cam--bad .scw-esig-cam__n { background: #fef3c7; color: #92400e;',
-      '  font-weight: 600; }',
-      '.scw-esig-cam__flag:not(:empty) { display: block; margin-top: 4px; padding: 5px 7px;',
-      '  border-radius: 4px; background: #fef3c7; color: #92400e; font-weight: 500; }'
+      /* camera record count — a verdict, not a note */
+      '.scw-esig-cam { margin-top: 8px; border: 1px solid #e2e8f0; border-left-width: 4px;',
+      '  border-radius: 6px; background: #f8fafc; padding: 9px 11px; font-size: 12px; }',
+      '.scw-esig-cam__row { display: flex; gap: 8px; align-items: flex-start; }',
+      '.scw-esig-cam__mark:not(:empty) { flex: 0 0 18px; height: 18px; border-radius: 50%;',
+      '  display: inline-flex; align-items: center; justify-content: center;',
+      '  font-weight: 700; font-size: 12px; line-height: 1; color: #fff; }',
+      '.scw-esig-cam__msg { color: #334155; }',
+      '.scw-esig-cam__nums { display: flex; gap: 18px; margin-top: 7px;',
+      '  padding-top: 7px; border-top: 1px solid #e8edf3; color: #64748b; font-size: 11.5px; }',
+      '.scw-esig-cam__nums b { font-size: 15px; font-variant-numeric: tabular-nums;',
+      '  color: #0f172a; margin-right: 3px; }',
+      /* agrees */
+      '.scw-esig-cam--ok { border-color: #bbf7d0; border-left-color: #16a34a; background: #f0fdf4; }',
+      '.scw-esig-cam--ok .scw-esig-cam__mark { background: #16a34a; }',
+      '.scw-esig-cam--ok .scw-esig-cam__msg { color: #166534; font-weight: 500; }',
+      /* disagrees */
+      '.scw-esig-cam--bad { border-color: #fecaca; border-left-color: #dc2626; background: #fef2f2; }',
+      '.scw-esig-cam--bad .scw-esig-cam__mark { background: #dc2626; }',
+      '.scw-esig-cam--bad .scw-esig-cam__msg { color: #991b1b; font-weight: 600; }',
+      '.scw-esig-cam--bad .scw-esig-cam__nums { border-top-color: #fcd9d9; }',
+      '.scw-esig-cam--bad .scw-esig-cam__nums b { color: #991b1b; }'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -397,12 +411,26 @@
     if (typeof SCW.countRecords !== 'function' || !f.countFrom) return '';
     var c = SCW.countRecords(f.countFrom);
     if (!c.ok) return '';
-    var body = c.exact
-      ? c.total + ' camera record' + (c.total === 1 ? '' : 's') + ' on this page'
-      : 'at least ' + c.shown + ' camera records on this page (count not shown)';
-    return '<div class="scw-esig-cam" data-count="' + (c.exact ? c.total : '') + '">' +
-             '<span class="scw-esig-cam__n">' + esc(body) + '</span>' +
-             '<span class="scw-esig-cam__flag"></span>' +
+    if (!c.exact) {
+      return '<div class="scw-esig-cam" data-count="">' +
+               '<div class="scw-esig-cam__row">' +
+                 '<span class="scw-esig-cam__mark">?</span>' +
+                 '<span class="scw-esig-cam__msg">At least ' + c.shown +
+                   ' camera records on this page; the total is not shown, ' +
+                   'so this was not checked.</span>' +
+               '</div>' +
+             '</div>';
+    }
+    return '<div class="scw-esig-cam" data-count="' + c.total + '">' +
+             '<div class="scw-esig-cam__row">' +
+               '<span class="scw-esig-cam__mark"></span>' +
+               '<span class="scw-esig-cam__msg"></span>' +
+             '</div>' +
+             '<div class="scw-esig-cam__nums">' +
+               '<span><b class="scw-esig-cam__form">—</b> on the form</span>' +
+               '<span><b>' + c.total + '</b> camera record' +
+                 (c.total === 1 ? '' : 's') + ' on this page</span>' +
+             '</div>' +
            '</div>';
   }
 
@@ -422,15 +450,39 @@
     var input = field && backdrop.querySelector('[data-k="' + field.key + '"]');
     if (!input) return;
 
-    var flag = panel.querySelector('.scw-esig-cam__flag');
+    var mark = panel.querySelector('.scw-esig-cam__mark');
+    var msg  = panel.querySelector('.scw-esig-cam__msg');
+    var onForm = panel.querySelector('.scw-esig-cam__form');
+
     function check() {
       var raw = input.value.trim();
       var typed = parseInt(raw.replace(/[^\d]/g, ''), 10);
-      panel.classList.remove('scw-esig-cam--bad');
-      if (!raw || isNaN(typed) || typed === onPage) { flag.textContent = ''; return; }
+      panel.classList.remove('scw-esig-cam--ok', 'scw-esig-cam--bad');
+
+      if (!raw || isNaN(typed)) {
+        onForm.textContent = '—';
+        mark.textContent = '';
+        msg.textContent = 'Enter the number of cameras this site is ' +
+                          'contracted for.';
+        return;
+      }
+
+      onForm.textContent = String(typed);
+
+      if (typed === onPage) {
+        panel.classList.add('scw-esig-cam--ok');
+        mark.textContent = '✓';
+        msg.textContent = 'Matches the camera records on this page.';
+        return;
+      }
+
       panel.classList.add('scw-esig-cam--bad');
-      flag.textContent = 'The form says ' + typed + '. Check which is right ' +
-                         'before sending — the contract bills per camera.';
+      mark.textContent = '!';
+      var diff = typed - onPage;
+      msg.textContent = 'Does not match the page — the form is ' +
+        Math.abs(diff) + ' camera' + (Math.abs(diff) === 1 ? '' : 's') +
+        (diff > 0 ? ' over' : ' under') +
+        '. The contract bills per camera, so check which is right before sending.';
     }
     input.addEventListener('input', check);
     check();

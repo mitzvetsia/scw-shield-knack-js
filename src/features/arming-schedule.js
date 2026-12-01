@@ -35,6 +35,71 @@
   var DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday',
               'Saturday', 'Sunday'];
 
+  // Longest spelling first, so "mon" never matches inside "monday".
+  var DAY_WORDS = [
+    ['mondays', 0], ['monday', 0], ['mon', 0],
+    ['tuesdays', 1], ['tuesday', 1], ['tues', 1], ['tue', 1],
+    ['wednesdays', 2], ['wednesday', 2], ['weds', 2], ['wed', 2],
+    ['thursdays', 3], ['thursday', 3], ['thurs', 3], ['thur', 3], ['thu', 3],
+    ['fridays', 4], ['friday', 4], ['fri', 4],
+    ['saturdays', 5], ['saturday', 5], ['sat', 5],
+    ['sundays', 6], ['sunday', 6], ['sun', 6]
+  ];
+  var DAY_RE = new RegExp('\\b(' + DAY_WORDS.map(function (d) { return d[0]; }).join('|') + ')\\b', 'g');
+  var DAY_IX = {};
+  DAY_WORDS.forEach(function (d) { DAY_IX[d[0]] = d[1]; });
+
+  // Anything between two day names that makes them a RANGE rather than a
+  // list. "Monday-Friday" is all five; "Saturday and Sunday" is two.
+  var RANGE_RE = /^[\s]*(-|–|—|to|thru|through|till|until)[\s]*$/i;
+
+  /**
+   * Which days of the week a schedule row's day label covers.
+   * Handles single days, lists ("Saturday and Sunday"), ranges in any
+   * spelling ("Monday-Friday", "Mon - Fri", "Monday through Friday",
+   * and wrapping ranges like "Friday-Monday"), and the words daily,
+   * weekday and weekend. "Holiday" covers no weekday.
+   *
+   * @return {number[]} indexes into DAYS, ascending, no repeats
+   */
+  function daysCovered(label) {
+    var t = String(label == null ? '' : label).toLowerCase()
+      .replace(/[–—]/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!t) return [];
+
+    if (/\b(daily|every ?day|all days|7 days|seven days)\b/.test(t)) {
+      return [0, 1, 2, 3, 4, 5, 6];
+    }
+
+    // Expand the collective words into day names, then parse normally.
+    t = t.replace(/\bweek ?days?\b/g, 'monday-friday')
+         .replace(/\bweek ?ends?\b/g, 'saturday and sunday');
+
+    var hits = [], m;
+    DAY_RE.lastIndex = 0;
+    while ((m = DAY_RE.exec(t)) !== null) {
+      hits.push({ ix: DAY_IX[m[1]], start: m.index, end: m.index + m[1].length });
+    }
+    if (!hits.length) return [];
+
+    var out = {};
+    for (var i = 0; i < hits.length; i++) {
+      out[hits[i].ix] = true;
+      if (i + 1 < hits.length) {
+        var between = t.slice(hits[i].end, hits[i + 1].start);
+        if (RANGE_RE.test(between)) {
+          // Walk forward from a to b, wrapping at the end of the week.
+          var a = hits[i].ix, b = hits[i + 1].ix, guard = 0;
+          while (a !== b && guard++ < 7) { a = (a + 1) % 7; out[a] = true; }
+        }
+      }
+    }
+
+    return Object.keys(out).map(Number).sort(function (x, y) { return x - y; });
+  }
+
   var DEFAULTS = {
     viewId:  'view_555',
     fDay:    'field_268',
@@ -92,13 +157,11 @@
       r.allDay = !!(r.arm && r.disarm && r.arm === r.disarm);
     });
 
-    // Which weekdays have no row at all. "Saturday and Sunday" counts for
-    // both; "Holiday" counts for none.
+    // Which weekdays have no row at all, taking ranges and lists at their
+    // word: "Monday-Friday" is five days, not two.
     var covered = {};
     rows.forEach(function (r) {
-      DAYS.forEach(function (d) {
-        if (r.day.toLowerCase().indexOf(d.toLowerCase()) !== -1) covered[d] = true;
-      });
+      daysCovered(r.day).forEach(function (ix) { covered[DAYS[ix]] = true; });
     });
     var missingDays = DAYS.filter(function (d) { return !covered[d]; });
 
@@ -173,9 +236,11 @@
 
   SCW.readArmingSchedule = readArmingSchedule;
   SCW.armingScheduleHtml = armingScheduleHtml;
+  SCW.daysCovered = daysCovered;
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { readArmingSchedule: readArmingSchedule,
-                       armingScheduleHtml: armingScheduleHtml };
+                       armingScheduleHtml: armingScheduleHtml,
+                       daysCovered: daysCovered };
   }
 })();
