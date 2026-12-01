@@ -127,9 +127,9 @@ window.SCW.CONFIG = window.SCW.CONFIG || {
   ESIG_TEMPLATE_CLF: '45511d2e-0664-4996-a553-31c31188c9b5',
 
   // Base URL for opening a contract in the eSignatures.com UI; the
-  // contract id is appended. ⚠️ VERIFY against a real contract — the
-  // API returns no UI URL, so this is the one value here that was not
-  // read off the service.
+  // contract id is appended. The API returns no UI URL, so this was
+  // not read off the service — it is confirmed against a real contract
+  // link (2026-12-01), which is this base plus the contract GUID.
   ESIG_CONTRACT_URL_BASE: 'https://esignatures.com/contracts/'
 };
 
@@ -142,7 +142,7 @@ window.SCW.CONFIG = window.SCW.CONFIG || {
 // of fingerprinting the DOM.
 (function () {
   'use strict';
-  window.SCW.BUILD = '2026-11-30 CLF + Hakimo PO import to field_606 (test mode)';
+  window.SCW.BUILD = '2026-12-01 contract URL confirmed; PO import live (test mode)';
   try {
     var src = (document.currentScript && document.currentScript.src) || '';
     if (!src) {
