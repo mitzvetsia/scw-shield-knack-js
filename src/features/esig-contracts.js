@@ -405,6 +405,27 @@
 
   /* ── modal ──────────────────────────────────────────────────────── */
 
+  // Writing .value from script fires NO event, so anything listening for
+  // 'input' keeps showing a verdict for a value the field no longer holds.
+  // That is how the camera panel came to sit on a green "Matches" while the
+  // PO import had just put a different number in the box — a false
+  // confirmation, which is worse than no check at all. Any script write to
+  // a field the user can also edit goes through here.
+  //
+  // Not used by the address mirror: dispatching on its target would set that
+  // field's own dirty flag and stop it mirroring.
+  function setValue(el, v) {
+    el.value = v;
+    try {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    } catch (e) {
+      // Very old engines: fall back to the legacy constructor.
+      var ev = document.createEvent('Event');
+      ev.initEvent('input', true, false);
+      el.dispatchEvent(ev);
+    }
+  }
+
   // The camera-record count on this page, and whether what is typed agrees
   // with it. Rendered under Monitored cameras and refreshed as it is typed.
   function cameraPanelHtml(f) {
@@ -611,7 +632,7 @@
           Object.keys(res.fields).forEach(function (k) {
             var el = backdrop.querySelector('[data-k="' + k + '"]');
             if (!el) return;
-            el.value = res.fields[k];
+            setValue(el, res.fields[k]);
             el.parentNode.classList.add('scw-esig-f--prefilled');
             filled.push(k);
           });

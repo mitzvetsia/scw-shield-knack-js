@@ -297,6 +297,69 @@ check('a count the page cannot confirm is not given a verdict', () => {
     'and nothing is prefilled from a count that is only a floor');
 });
 
+// ── the PO import must re-run the checks it invalidates ──────────────
+
+// Drops a PDF on the zone with the parser stubbed, so this exercises the
+// real drop → fill path without needing pdf.js or a real PDF.
+function dropPO(doc, fields) {
+  const win = doc.defaultView;
+  win.SCW.pdfText = () => Promise.resolve('PURCHASE ORDER FROM RESELLER TO HAKIMO');
+  win.SCW.parseHakimoPO = () => ({ ok: true, poNumber: 'SCW-2026-0199', fields, notes: [] });
+  win.SCW.fileBase64 = () => Promise.resolve('JVBERi0=');
+
+  const ev = new win.Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(ev, 'dataTransfer', {
+    value: { files: [{ name: 'po.pdf', type: 'application/pdf', size: 1024 }] }
+  });
+  doc.querySelector('.scw-esig-po__zone').dispatchEvent(ev);
+  // The fill happens in a promise chain; let it settle.
+  return new Promise((r) => setImmediate(() => setImmediate(r)));
+}
+
+async function checkAsync(name, fn) {
+  try { await fn(); console.log('  ✓ ' + name); }
+  catch (e) { failures++; console.error('  ✗ ' + name + '\n      ' + e.message); }
+}
+
+const camChecks = (async () => {
+  await checkAsync('a PO that disagrees with the page turns the verdict red', async () => {
+    // The reported bug: the PO put 16 in the box and the panel kept showing
+    // a green "Matches" with 1 on the form, because setting .value from
+    // script fires no input event.
+    const doc = openWith({ cameras: 1 });
+    assert.ok(/--ok/.test(camClass(doc)), 'starts agreeing at 1');
+    await dropPO(doc, { camera_count: '16' });
+    assert.strictEqual(doc.querySelector('[data-k="camera_count"]').value, '16');
+    assert.ok(/--bad/.test(camClass(doc)),
+      'the verdict must follow the PO, not sit on the old one');
+    assert.ok(!/--ok/.test(camClass(doc)), 'and must not still claim a match');
+    const panel = doc.querySelector('.scw-esig-cam').textContent;
+    assert.ok(/Does not match the page/.test(panel), panel);
+    assert.ok(/15 cameras over/.test(panel), panel);
+    assert.strictEqual(doc.querySelector('.scw-esig-cam__form').textContent, '16');
+  });
+
+  await checkAsync('a PO that agrees with the page turns it green', async () => {
+    const doc = openWith({ cameras: 16 });
+    await dropPO(doc, { camera_count: '16' });
+    assert.ok(/--ok/.test(camClass(doc)));
+    assert.ok(/Matches the camera records/.test(
+      doc.querySelector('.scw-esig-cam').textContent));
+  });
+
+  await checkAsync('a PO with no camera count leaves the page value alone', async () => {
+    const doc = openWith({ cameras: 11 });
+    await dropPO(doc, { service: 'Remote Guarding, 12/7' });
+    assert.strictEqual(doc.querySelector('[data-k="camera_count"]').value, '11');
+    assert.ok(/--ok/.test(camClass(doc)));
+    assert.strictEqual(doc.querySelector('[data-k="service"]').value,
+      'Remote Guarding, 12/7');
+  });
+
+  console.log(failures ? `\n${failures} FAILED` : '\nall passed');
+  process.exit(failures ? 1 : 0);
+});
+
 check('no camera table on the page renders no panel at all', () => {
   const doc = openWith({});
   assert.strictEqual(doc.querySelector('.scw-esig-cam'), null,
@@ -309,5 +372,5 @@ check('zero camera records does not prefill a zero', () => {
     'a site with no cameras configured yet should not put 0 in a contract');
 });
 
-console.log(failures ? `\n${failures} FAILED` : '\nall passed');
-process.exit(failures ? 1 : 0);
+// The async camera checks print their own tally and exit.
+camChecks();
