@@ -60,7 +60,25 @@ function fixture(opts) {
       ${lt('field_241', 'PoC Email', '<a href="mailto:alex.example@northgate.example.com">alex.example@northgate.example.com</a>')}
     </div>
   </div>
+  ${opts.cameras === undefined ? '' : cameraTable(opts.cameras)}
 </div>`;
+}
+
+// view_536, "Camera Monitoring Information". Only the entries summary and
+// the record rows matter to the feature.
+function cameraTable(total) {
+  const shown = Math.min(total, 25);
+  const rows = Array.from({ length: shown }, (_, i) =>
+    `<tr id="cam${i}aaaaaaaaaaaaaaaaaaaa"><td class="field_249" data-field-key="field_249"><span>D${i}</span></td></tr>`
+  ).join('');
+  return `
+  <div class="kn-table kn-view view_536" id="view_536">
+    <div class="kn-records-nav"><div class="kn-entries-summary">
+      <span class="light">Showing</span> 1-${shown}
+      <span class="light">of</span> ${total}
+    </div></div>
+    <table class="kn-table kn-table-table"><tbody>${rows}</tbody></table>
+  </div>`;
 }
 
 function run(opts) {
@@ -85,7 +103,9 @@ function run(opts) {
   };
   window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ success: true }) });
 
-  const src = ['src/config.js', 'src/util.js', 'src/features/esig-contracts.js']
+  const src = ['src/config.js', 'src/util.js',
+               'src/features/arming-schedule.js', 'src/features/record-count.js',
+               'src/features/esig-contracts.js']
     .map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8'))
     .join('\n;\n');
   window.eval(src);
@@ -174,7 +194,72 @@ check('fields with no source on the page fall back to their default', () => {
   assert.strictEqual(doc.querySelector('[data-k="initial_term"]').value, '12 months');
   assert.strictEqual(doc.querySelector('[data-k="billing_interval"]').value, 'Monthly, in advance');
   assert.strictEqual(doc.querySelector('[data-k="camera_count"]').value, '',
-    'no source and no default stays blank for the user');
+    'with no camera table on the page the count stays blank for the user');
+});
+
+// ── monitored camera count, read off view_536 ────────────────────────
+
+function openWith(opts) {
+  const doc = run(opts);
+  doc.querySelector('.scw-esig-create').dispatchEvent(
+    new doc.defaultView.MouseEvent('click', { bubbles: true })
+  );
+  return doc;
+}
+
+function setCount(doc, v) {
+  const el = doc.querySelector('[data-k="camera_count"]');
+  el.value = v;
+  el.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
+  return doc.querySelector('.scw-esig-cam__flag').textContent.trim();
+}
+
+check('camera count prefills from the records on the page', () => {
+  const doc = openWith({ cameras: 11 });
+  assert.strictEqual(doc.querySelector('[data-k="camera_count"]').value, '11');
+  assert.ok(/11 camera records on this page/.test(
+    doc.querySelector('.scw-esig-cam').textContent));
+});
+
+check('prefill uses the TOTAL, not the rows rendered', () => {
+  // 40 cameras, 25 rows in the DOM. Billing is per camera, so taking the
+  // row count would under-bill by 15 on a signed contract.
+  const doc = openWith({ cameras: 40 });
+  assert.strictEqual(doc.querySelector('[data-k="camera_count"]').value, '40');
+});
+
+check('a count that disagrees with the page is flagged', () => {
+  const doc = openWith({ cameras: 11 });
+  const msg = setCount(doc, '16');
+  assert.ok(/The form says 16/.test(msg), 'got: ' + JSON.stringify(msg));
+  assert.ok(/bills per camera/.test(msg));
+  assert.ok(doc.querySelector('.scw-esig-cam').classList.contains('scw-esig-cam--bad'));
+});
+
+check('agreeing, or empty, says nothing', () => {
+  const doc = openWith({ cameras: 11 });
+  assert.strictEqual(setCount(doc, '16') === '', false);
+  assert.strictEqual(setCount(doc, '11'), '', 'back in agreement clears the flag');
+  assert.strictEqual(setCount(doc, ''), '', 'an empty field is not a mismatch');
+  assert.ok(!doc.querySelector('.scw-esig-cam').classList.contains('scw-esig-cam--bad'));
+});
+
+check('a one-camera site reads as singular', () => {
+  const doc = openWith({ cameras: 1 });
+  assert.ok(/1 camera record on this page/.test(
+    doc.querySelector('.scw-esig-cam').textContent));
+});
+
+check('no camera table on the page renders no panel at all', () => {
+  const doc = openWith({});
+  assert.strictEqual(doc.querySelector('.scw-esig-cam'), null,
+    'nothing to compare against means nothing to say');
+});
+
+check('zero camera records does not prefill a zero', () => {
+  const doc = openWith({ cameras: 0 });
+  assert.strictEqual(doc.querySelector('[data-k="camera_count"]').value, '',
+    'a site with no cameras configured yet should not put 0 in a contract');
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

@@ -22,6 +22,7 @@ cat \
   src/features/_pdf-text.js \
   src/features/po-parse.js \
   src/features/arming-schedule.js \
+  src/features/record-count.js \
   src/features/esig-contracts.js \
   src/features/page-polish.js \
   > "$TMP_BUNDLE"

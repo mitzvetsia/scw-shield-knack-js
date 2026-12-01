@@ -129,7 +129,14 @@
         { key: 'client_name',               label: 'Client legal name',   from: 'view_575:field_208', required: true },
         { key: 'site_address',              label: 'Covered Location',    from: 'field_210',          required: true,
           hint: 'The address being monitored, not an equipment ship-to.' },
-        { key: 'camera_count',              label: 'Monitored cameras',   from: null,                 required: true },
+        // Prefilled from the number of Camera Monitoring Information
+        // records on this page, and checked against it live as it is
+        // edited. Both sides are integers, so a mismatch here is a fact
+        // worth asserting — unlike the monitoring hours.
+        { key: 'camera_count',              label: 'Monitored cameras',   from: null,                 required: true,
+          countFrom: 'view_536', panel: 'cameras',
+          hint: 'Each enabled video stream counts as one. A multi-sensor ' +
+                'device counts once per imager; a PTZ counts once.' },
         // One field carrying the SKU as the Hakimo PO words it, free text
         // rather than a dropdown: the standard table has four rows, but a
         // custom schedule is quoted off-table (seen on a real PO:
@@ -368,12 +375,66 @@
       '.scw-esig-arm__note { color: #64748b; }',
       '.scw-esig-arm__warn { margin-top: 6px; padding: 5px 7px; border-radius: 4px;',
       '  background: #fef3c7; color: #92400e; font-weight: 500; }',
-      '.scw-esig-arm__foot { margin-top: 6px; color: #64748b; }'
+      '.scw-esig-arm__foot { margin-top: 6px; color: #64748b; }',
+
+      /* camera record count */
+      '.scw-esig-cam { margin-top: 6px; font-size: 11.5px; color: #475569; }',
+      '.scw-esig-cam__n { display: inline-block; padding: 2px 7px; border-radius: 4px;',
+      '  background: #f1f5f9; }',
+      '.scw-esig-cam--bad .scw-esig-cam__n { background: #fef3c7; color: #92400e;',
+      '  font-weight: 600; }',
+      '.scw-esig-cam__flag:not(:empty) { display: block; margin-top: 4px; padding: 5px 7px;',
+      '  border-radius: 4px; background: #fef3c7; color: #92400e; font-weight: 500; }'
     ].join('\n');
     document.head.appendChild(s);
   }
 
   /* ── modal ──────────────────────────────────────────────────────── */
+
+  // The camera-record count on this page, and whether what is typed agrees
+  // with it. Rendered under Monitored cameras and refreshed as it is typed.
+  function cameraPanelHtml(f) {
+    if (typeof SCW.countRecords !== 'function' || !f.countFrom) return '';
+    var c = SCW.countRecords(f.countFrom);
+    if (!c.ok) return '';
+    var body = c.exact
+      ? c.total + ' camera record' + (c.total === 1 ? '' : 's') + ' on this page'
+      : 'at least ' + c.shown + ' camera records on this page (count not shown)';
+    return '<div class="scw-esig-cam" data-count="' + (c.exact ? c.total : '') + '">' +
+             '<span class="scw-esig-cam__n">' + esc(body) + '</span>' +
+             '<span class="scw-esig-cam__flag"></span>' +
+           '</div>';
+  }
+
+  // Compares the typed camera count with the records on the page. Silent
+  // when they agree or when the field is empty; both sides are integers, so
+  // a disagreement is stated plainly.
+  function wireCameraCheck(backdrop, level) {
+    var panel = backdrop.querySelector('.scw-esig-cam');
+    if (!panel) return;
+    var onPage = parseInt(panel.getAttribute('data-count'), 10);
+    if (isNaN(onPage)) return;
+
+    var field = null;
+    level.modal.forEach(function (f) {
+      if (f.panel === 'cameras') field = f;
+    });
+    var input = field && backdrop.querySelector('[data-k="' + field.key + '"]');
+    if (!input) return;
+
+    var flag = panel.querySelector('.scw-esig-cam__flag');
+    function check() {
+      var raw = input.value.trim();
+      var typed = parseInt(raw.replace(/[^\d]/g, ''), 10);
+      panel.classList.remove('scw-esig-cam--bad');
+      if (!raw || isNaN(typed) || typed === onPage) { flag.textContent = ''; return; }
+      panel.classList.add('scw-esig-cam--bad');
+      flag.textContent = 'The form says ' + typed + '. Check which is right ' +
+                         'before sending — the contract bills per camera.';
+    }
+    input.addEventListener('input', check);
+    check();
+  }
 
   function openModal(level, state) {
     injectCss();
@@ -392,6 +453,7 @@
                (f.panel === 'arming' && typeof SCW.armingScheduleHtml === 'function'
                  ? SCW.armingScheduleHtml({ viewId: level.armingView })
                  : '') +
+               (f.panel === 'cameras' ? cameraPanelHtml(f) : '') +
              '</div>';
     }).join('');
 
@@ -546,6 +608,8 @@
         take(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
       });
     })();
+
+    wireCameraCheck(backdrop, level);
 
     // "Notice address" mirrors the client address until it is edited.
     var mirrorDirty = false;
@@ -781,6 +845,12 @@
         var prefill = {};
         level.modal.forEach(function (f) {
           var v = f.from ? readSpec(view, f.from) : '';
+          // A count source (the number of records in a table view on this
+          // page) stands in where there is no field to read.
+          if (!v && f.countFrom && typeof SCW.countRecords === 'function') {
+            var c = SCW.countRecords(f.countFrom);
+            if (c.ok && c.exact && c.total > 0) v = String(c.total);
+          }
           prefill[f.key] = v || f.def || '';
         });
         // The MSA names the client on its own view; at site level the
