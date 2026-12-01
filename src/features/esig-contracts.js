@@ -124,6 +124,7 @@
                    'who has already signed the master agreement.',
       // The site page carries the PoC block, so the signer is already known.
       signerFrom: { name: 'view_592:field_238', email: 'view_592:field_241' },
+      armingView: 'view_555',
       modal: [
         { key: 'client_name',               label: 'Client legal name',   from: 'view_575:field_208', required: true },
         { key: 'site_address',              label: 'Covered Location',    from: 'field_210',          required: true,
@@ -136,8 +137,13 @@
         { key: 'service',                   label: 'Service',             from: null,                 required: true,
           hint: 'Copy from the Hakimo PO. Standard: Remote Guarding, exterior cameras, 12/7 or 24/7; ' +
                 'High Traffic / Multifamily (SCAN), 12/7 or 24/7. A custom schedule is quoted off-table.' },
+        // The site's configured arming schedule is shown under this field,
+        // read off view_555 on this same page, so whoever is sending can
+        // compare it with the PO. It is NOT compared automatically and NOT
+        // copied in — see arming-schedule.js for why.
         { key: 'monitoring_hours',          label: 'Monitoring hours',    from: null,                 required: true,
-          hint: 'Clock hours and time zone, e.g. 7am-7pm daily, Eastern.' },
+          hint: 'Clock hours and time zone, e.g. 7am-7pm daily, Eastern.',
+          panel: 'arming' },
         { key: 'target_go_live',            label: 'Target Go-Live Date', from: null,                 required: true },
         { key: 'onboarding_fee',            label: 'Onboarding fee',      from: null,                 required: true,
           hint: '$1,400 for a standard site; a site-specific quote may differ.' },
@@ -347,7 +353,22 @@
       '  font-weight: 600; font-size: 12.5px; cursor: pointer; }',
       '.scw-esig-cancel { background: #fff; border: 1px solid #cbd5e1; color: #334155; }',
       '.scw-esig-ok { background: #0f4c75; border: 1px solid #0f4c75; color: #fff; }',
-      '.scw-esig-ok[disabled] { opacity: .55; cursor: default; }'
+      '.scw-esig-ok[disabled] { opacity: .55; cursor: default; }',
+
+      /* arming schedule reference panel */
+      '.scw-esig-arm { margin-top: 7px; border: 1px solid #e2e8f0; border-radius: 6px;',
+      '  background: #f8fafc; padding: 8px 10px; font-size: 11.5px; color: #334155; }',
+      '.scw-esig-arm--none { color: #64748b; font-style: italic; }',
+      '.scw-esig-arm__head { font-weight: 600; font-size: 11px; letter-spacing: .03em;',
+      '  text-transform: uppercase; color: #475569; margin-bottom: 5px; }',
+      '.scw-esig-arm__list { list-style: none; margin: 0 0 2px; padding: 0; }',
+      '.scw-esig-arm__list li { display: flex; gap: 8px; padding: 1.5px 0; align-items: baseline; }',
+      '.scw-esig-arm__day { flex: 0 0 150px; color: #0f172a; }',
+      '.scw-esig-arm__when { font-variant-numeric: tabular-nums; }',
+      '.scw-esig-arm__note { color: #64748b; }',
+      '.scw-esig-arm__warn { margin-top: 6px; padding: 5px 7px; border-radius: 4px;',
+      '  background: #fef3c7; color: #92400e; font-weight: 500; }',
+      '.scw-esig-arm__foot { margin-top: 6px; color: #64748b; }'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -368,6 +389,9 @@
                '<input id="scw-esig-' + esc(f.key) + '" data-k="' + esc(f.key) + '" ' +
                  'type="text" value="' + esc(pre) + '">' +
                (f.hint ? '<div class="scw-esig-f__hint">' + esc(f.hint) + '</div>' : '') +
+               (f.panel === 'arming' && typeof SCW.armingScheduleHtml === 'function'
+                 ? SCW.armingScheduleHtml({ viewId: level.armingView })
+                 : '') +
              '</div>';
     }).join('');
 
