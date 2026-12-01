@@ -18,7 +18,7 @@
   'use strict';
 
   // Commit SHA of mitzvetsia/scw-shield-knack-js to run. ← bump this
-  var SHA = '57118dd06224bc8f4cea70c238aa6b2c7c7d4135';
+  var SHA = '2dd7bac9ec7ab0e10828cd319690557c89d9966a';
 
   var SRC = 'https://cdn.jsdelivr.net/gh/mitzvetsia/scw-shield-knack-js@' +
             SHA + '/dist/shield-bundle.js';
