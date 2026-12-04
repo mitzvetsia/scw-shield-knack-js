@@ -60,18 +60,26 @@ window.SCW.CONFIG = window.SCW.CONFIG || {
   // public for jsDelivr to serve it) and the bundle is downloaded by
   // every browser that loads the app.
   //
+  // ⚠️ LIVE SINCE 2026-12-04. Both scenarios run test:"no", so every
+  // call to either hook creates a REAL, billable contract and emails a
+  // real SCW-branded agreement for signature. There is no longer a
+  // test-mode backstop behind any mistake here.
+  //
   // ⚠️ These webhook URLs are themselves unauthenticated write
-  // endpoints, public in both senses. A POST to the MSA hook creates
-  // a real contract, spends money and emails an SCW-branded agreement
-  // to whatever address the payload names. Hiding the URL cannot fix
-  // that — the browser has to know it. Defend in the Make scenario:
+  // endpoints, public in both senses — this file is public and the
+  // browser has to know the URL, so hiding it is not possible. Anyone
+  // who reads this bundle can POST to them. The scenarios do NOT yet
+  // check who is calling, so the following are still outstanding and
+  // are now the only thing standing between a stranger and a contract
+  // sent in SCW's name:
   //   · verify knackRecordId exists in Knack before creating anything
   //   · check signer.email against a contact on that record rather
   //     than trusting the payload
   //   · be idempotent — if the record already carries a contract id,
   //     return it instead of creating a second contract (this also
   //     covers double-clicks)
-  //   · keep test:"yes" until all of the above is in place
+  // Until those land, treat the hook URLs as a credential: rotating
+  // them means editing the webhook in Make and republishing this file.
   //
   // Request body (application/json), identical shape for both:
   //   {
@@ -142,7 +150,7 @@ window.SCW.CONFIG = window.SCW.CONFIG || {
 // of fingerprinting the DOM.
 (function () {
   'use strict';
-  window.SCW.BUILD = '2026-12-01 MSA card on the site page (test mode)';
+  window.SCW.BUILD = '2026-12-04 LIVE — real contracts, not test documents';
   try {
     var src = (document.currentScript && document.currentScript.src) || '';
     if (!src) {
